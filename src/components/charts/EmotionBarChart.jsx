@@ -37,10 +37,18 @@ export const EmotionBarChart = ({ data = [] }) => {
     // Garante que listaBase sempre seja um array seguro
     const listaBase = Array.isArray(data) ? data : [];
 
-    // Proteção adicionada para nunca ser undefined
+    // Proteção adicionada para nunca ser undefined e suporte a porPeriodo / periodo
     const dadosFiltrados = periodoSelecionado === "Todas"
         ? listaBase
-        : listaBase.filter((d) => d && d.periodo === periodoSelecionado);
+        : listaBase
+              .map((d) => {
+                  if (!d) return null;
+                  if (d.porPeriodo && periodoSelecionado in d.porPeriodo) {
+                      return { ...d, value: d.porPeriodo[periodoSelecionado] || 0 };
+                  }
+                  return d.periodo === periodoSelecionado ? d : null;
+              })
+              .filter((d) => d && d.value > 0);
 
     const chartData = {
         labels: dadosFiltrados.map((d) => traduzirEmocao(d?.name)),
@@ -91,7 +99,13 @@ export const EmotionBarChart = ({ data = [] }) => {
 
     return (
         <div className="p-4 bg-gray-800 rounded-lg shadow w-full">
-            <Bar data={chartData} options={options} />
+            {dadosFiltrados.length > 0 ? (
+                <Bar data={chartData} options={options} />
+            ) : (
+                <div className="py-8 text-gray-400 text-center">
+                    Nenhuma emoção registrada para o período "{periodoSelecionado}".
+                </div>
+            )}
 
             <div className="mt-6 border-t border-gray-700 pt-4">
                 <FiltroEmocao

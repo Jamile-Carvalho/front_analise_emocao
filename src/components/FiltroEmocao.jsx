@@ -23,7 +23,7 @@ export function FiltroEmocao({ filtroFonte, aoAplicarFiltro, fontesDisponiveis =
         id="filtro-periodo"
         value={opcaoSelecionada}
         onChange={(e) => setOpcaoSelecionada(e.target.value)}
-        className="px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white"
+        className="px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white text-gray-800"
       >
         <option value="Todas">Todos os Períodos</option>
         {fontesDisponiveis.map((item) => (

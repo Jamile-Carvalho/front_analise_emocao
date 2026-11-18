@@ -14,6 +14,116 @@ import {
 import { api } from '../services/api';
 import { CameraFormModal } from './CameraFormModal';
 
+const CameraTile = ({
+  camera,
+  isStreaming,
+  streamKey,
+  onExpand,
+  onToggleStream,
+  onToggleMode,
+  onEdit,
+  onDelete,
+}) => {
+  return (
+    <div className="bg-gray-800/90 border border-gray-700/80 rounded-2xl overflow-hidden shadow-xl hover:shadow-2xl hover:border-gray-600 transition-all duration-200 flex flex-col group">
+      {/* Cabeçalho do Card da Câmera */}
+      <div className="px-4 py-3 bg-gray-850 border-b border-gray-700/60 flex items-center justify-between">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span
+            className={`w-2.5 h-2.5 rounded-full ${
+              isStreaming ? 'bg-emerald-400 animate-pulse shadow-sm shadow-emerald-400' : 'bg-gray-500'
+            }`}
+          />
+          <h3 className="text-white font-semibold text-sm truncate">{camera.nome}</h3>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] px-2 py-0.5 rounded-md font-mono bg-gray-700/70 text-gray-300">
+            {camera.origem === '0' || camera.origem === 0 ? 'Webcam' : 'IP / Stream'}
+          </span>
+        </div>
+      </div>
+
+      {/* Viewport de Vídeo */}
+      <div className="aspect-video bg-black relative flex items-center justify-center overflow-hidden">
+        {isStreaming ? (
+          <img
+            key={`${camera._id}-${streamKey}`}
+            src={`${api.videoFeedUrl(camera._id)}?t=${streamKey}`}
+            alt={camera.nome}
+            className="w-full h-full object-cover select-none"
+          />
+        ) : (
+          <div className="flex flex-col items-center justify-center text-gray-500 gap-2 p-6 text-center">
+            <VideoCameraIcon className="w-10 h-10 opacity-40" />
+            <p className="text-xs font-medium">Transmissão pausada (webcam liberada)</p>
+            <button
+              onClick={() => onToggleStream(camera._id)}
+              className="mt-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-500 flex items-center gap-1.5 shadow"
+            >
+              <PlayIcon className="w-4 h-4" />
+              Iniciar Stream
+            </button>
+          </div>
+        )}
+
+        {/* Overlay de Ações Rápidas no Hover */}
+        {isStreaming && (
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center gap-3">
+            <button
+              onClick={() => onExpand(camera)}
+              className="p-3 rounded-full bg-indigo-600/90 text-white hover:bg-indigo-500 hover:scale-110 transition shadow-lg"
+              title="Expandir Tela Cheia"
+            >
+              <ArrowsPointingOutIcon className="w-5 h-5" />
+            </button>
+            <button
+              onClick={() => onToggleStream(camera._id)}
+              className="p-3 rounded-full bg-amber-600/90 text-white hover:bg-amber-500 hover:scale-110 transition shadow-lg"
+              title="Pausar Transmissão"
+            >
+              <PauseIcon className="w-5 h-5" />
+            </button>
+          </div>
+        )}
+
+        {/* Badge de Modo Sobreposto */}
+        <div className="absolute bottom-2.5 left-2.5">
+          <button
+            onClick={() => onToggleMode(camera)}
+            className="text-[11px] font-medium px-2.5 py-1 rounded-md bg-black/70 backdrop-blur-md text-gray-200 border border-white/10 hover:bg-indigo-600 hover:text-white transition"
+            title="Clique para alternar o modo de análise"
+          >
+            {camera.modo_monitoramento === 'individual' ? '👤 Indivíduos' : '🏛️ Geral da Sala'}
+          </button>
+        </div>
+      </div>
+
+      {/* Rodapé e Ações */}
+      <div className="p-3.5 bg-gray-800/80 flex items-center justify-between gap-3 mt-auto">
+        <div className="min-w-0">
+          <p className="text-xs text-gray-400 truncate max-w-[190px]">Origem: {camera.origem}</p>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => onEdit(camera)}
+            className="p-2 rounded-lg bg-gray-700/70 text-gray-300 hover:bg-gray-600 hover:text-white transition"
+            title="Editar Câmera"
+          >
+            <PencilSquareIcon className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => onDelete(camera)}
+            className="p-2 rounded-lg bg-rose-500/10 text-rose-300 border border-rose-500/20 hover:bg-rose-500/25 transition"
+            title="Remover Câmera"
+          >
+            <TrashIcon className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const CamerasMonitor = ({ onNotify = () => {} }) => {
   const [cameras, setCameras] = useState([]);
   const [modalOpen, setModalOpen] = useState(false);
@@ -22,18 +132,31 @@ export const CamerasMonitor = ({ onNotify = () => {} }) => {
   const [loading, setLoading] = useState(true);
   const [cameraToDelete, setCameraToDelete] = useState(null);
   
-  // Rastreia quais câmeras estão com stream ativo no navegador
+  // Rastreia quais câmeras estão com stream ativo no navegador e chaves para evitar cache de MJPEG
   const [activeFeeds, setActiveFeeds] = useState({});
+  const [streamKeys, setStreamKeys] = useState({});
+  const camerasRef = useRef([]);
+
+  useEffect(() => {
+    camerasRef.current = cameras;
+  }, [cameras]);
 
   const loadCameras = async () => {
     try {
       const data = await api.getCameras();
       setCameras(data);
-      // Por padrão, ativa o feed de câmeras ativas
+      const now = Date.now();
       setActiveFeeds((prev) => {
         const next = { ...prev };
         data.forEach((c) => {
           if (next[c._id] === undefined) next[c._id] = true;
+        });
+        return next;
+      });
+      setStreamKeys((prev) => {
+        const next = { ...prev };
+        data.forEach((c) => {
+          if (!next[c._id]) next[c._id] = now;
         });
         return next;
       });
@@ -50,12 +173,8 @@ export const CamerasMonitor = ({ onNotify = () => {} }) => {
 
     // Limpeza ao sair da aba de câmeras: desliga hardware
     return () => {
-      cameras.forEach((c) => {
-        try {
-          api.releaseCamera(c._id);
-        } catch {
-          // ignora
-        }
+      camerasRef.current.forEach((c) => {
+        api.releaseCamera(c._id).catch(() => {});
       });
     };
   }, []);
@@ -76,6 +195,7 @@ export const CamerasMonitor = ({ onNotify = () => {} }) => {
     try {
       if (editingCamera) {
         await api.updateCamera(editingCamera._id, payload);
+        setStreamKeys((prev) => ({ ...prev, [editingCamera._id]: Date.now() }));
         onNotify('Câmera atualizada com sucesso!', 'success');
       } else {
         await api.createCamera(payload);
@@ -124,7 +244,7 @@ export const CamerasMonitor = ({ onNotify = () => {} }) => {
   };
 
   const toggleStream = async (cameraId) => {
-    const isStreaming = activeFeeds[cameraId];
+    const isStreaming = activeFeeds[cameraId] !== false;
     if (isStreaming) {
       setActiveFeeds((prev) => ({ ...prev, [cameraId]: false }));
       try {
@@ -134,12 +254,13 @@ export const CamerasMonitor = ({ onNotify = () => {} }) => {
         console.error(e);
       }
     } else {
-      setActiveFeeds((prev) => ({ ...prev, [cameraId]: true }));
       try {
         await api.startCamera(cameraId);
       } catch (e) {
         console.error(e);
       }
+      setStreamKeys((prev) => ({ ...prev, [cameraId]: Date.now() }));
+      setActiveFeeds((prev) => ({ ...prev, [cameraId]: true }));
     }
   };
 
@@ -158,111 +279,6 @@ export const CamerasMonitor = ({ onNotify = () => {} }) => {
       console.error(error);
       onNotify('Erro ao alterar modo da câmera.', 'error');
     }
-  };
-
-  const CameraTile = ({ camera }) => {
-    const isStreaming = activeFeeds[camera._id] !== false;
-
-    return (
-      <div className="bg-gray-800/90 border border-gray-700/80 rounded-2xl overflow-hidden shadow-xl hover:shadow-2xl hover:border-gray-600 transition-all duration-200 flex flex-col group">
-        {/* Cabeçalho do Card da Câmera */}
-        <div className="px-4 py-3 bg-gray-850 border-b border-gray-700/60 flex items-center justify-between">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span
-              className={`w-2.5 h-2.5 rounded-full ${
-                isStreaming ? 'bg-emerald-400 animate-pulse shadow-sm shadow-emerald-400' : 'bg-gray-500'
-              }`}
-            />
-            <h3 className="text-white font-semibold text-sm truncate">{camera.nome}</h3>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] px-2 py-0.5 rounded-md font-mono bg-gray-700/70 text-gray-300">
-              {camera.origem === '0' || camera.origem === 0 ? 'Webcam' : 'IP / Stream'}
-            </span>
-          </div>
-        </div>
-
-        {/* Viewport de Vídeo */}
-        <div className="aspect-video bg-black relative flex items-center justify-center overflow-hidden">
-          {isStreaming ? (
-            <img
-              src={api.videoFeedUrl(camera._id)}
-              alt={camera.nome}
-              className="w-full h-full object-cover select-none"
-            />
-          ) : (
-            <div className="flex flex-col items-center justify-center text-gray-500 gap-2 p-6 text-center">
-              <VideoCameraIcon className="w-10 h-10 opacity-40" />
-              <p className="text-xs font-medium">Transmissão pausada (webcam liberada)</p>
-              <button
-                onClick={() => toggleStream(camera._id)}
-                className="mt-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-500 flex items-center gap-1.5 shadow"
-              >
-                <PlayIcon className="w-4 h-4" />
-                Iniciar Stream
-              </button>
-            </div>
-          )}
-
-          {/* Overlay de Ações Rápidas no Hover */}
-          {isStreaming && (
-            <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center gap-3">
-              <button
-                onClick={() => setExpandedCamera(camera)}
-                className="p-3 rounded-full bg-indigo-600/90 text-white hover:bg-indigo-500 hover:scale-110 transition shadow-lg"
-                title="Expandir Tela Cheia"
-              >
-                <ArrowsPointingOutIcon className="w-5 h-5" />
-              </button>
-              <button
-                onClick={() => toggleStream(camera._id)}
-                className="p-3 rounded-full bg-amber-600/90 text-white hover:bg-amber-500 hover:scale-110 transition shadow-lg"
-                title="Pausar Transmissão"
-              >
-                <PauseIcon className="w-5 h-5" />
-              </button>
-            </div>
-          )}
-
-          {/* Badge de Modo Sobreposto */}
-          <div className="absolute bottom-2.5 left-2.5">
-            <button
-              onClick={() => toggleMode(camera)}
-              className="text-[11px] font-medium px-2.5 py-1 rounded-md bg-black/70 backdrop-blur-md text-gray-200 border border-white/10 hover:bg-indigo-600 hover:text-white transition"
-              title="Clique para alternar o modo de análise"
-            >
-              {camera.modo_monitoramento === 'individual' ? '👤 Indivíduos' : '🏛️ Geral da Sala'}
-            </button>
-          </div>
-        </div>
-
-        {/* Rodapé e Ações */}
-        <div className="p-3.5 bg-gray-800/80 flex items-center justify-between gap-3 mt-auto">
-          <div className="min-w-0">
-            <p className="text-xs text-gray-400 truncate max-w-[190px]">Origem: {camera.origem}</p>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => {
-                setEditingCamera(camera);
-                setModalOpen(true);
-              }}
-              className="p-2 rounded-lg bg-gray-700/70 text-gray-300 hover:bg-gray-600 hover:text-white transition"
-              title="Editar Câmera"
-            >
-              <PencilSquareIcon className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setCameraToDelete(camera)}
-              className="p-2 rounded-lg bg-rose-500/10 text-rose-300 border border-rose-500/20 hover:bg-rose-500/25 transition"
-              title="Remover Câmera"
-            >
-              <TrashIcon className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </div>
-    );
   };
 
   if (loading) {
@@ -328,7 +344,20 @@ export const CamerasMonitor = ({ onNotify = () => {} }) => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-6">
           {cameras.map((camera) => (
-            <CameraTile key={camera._id} camera={camera} />
+            <CameraTile
+              key={camera._id}
+              camera={camera}
+              isStreaming={activeFeeds[camera._id] !== false}
+              streamKey={streamKeys[camera._id] || 1}
+              onExpand={setExpandedCamera}
+              onToggleStream={toggleStream}
+              onToggleMode={toggleMode}
+              onEdit={(cam) => {
+                setEditingCamera(cam);
+                setModalOpen(true);
+              }}
+              onDelete={setCameraToDelete}
+            />
           ))}
         </div>
       )}
@@ -382,7 +411,7 @@ export const CamerasMonitor = ({ onNotify = () => {} }) => {
 
           <div className="flex-1 bg-black rounded-2xl overflow-hidden border border-gray-800 flex items-center justify-center relative shadow-2xl">
             <img
-              src={api.videoFeedUrl(expandedCamera._id)}
+              src={`${api.videoFeedUrl(expandedCamera._id)}?t=${streamKeys[expandedCamera._id] || 1}`}
               alt={expandedCamera.nome}
               className="w-full h-full object-contain"
             />

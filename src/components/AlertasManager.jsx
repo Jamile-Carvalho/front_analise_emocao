@@ -319,7 +319,7 @@ export const AlertasManager = ({ onNotify = () => {}, onNewAlertCountChange = ()
               <ShieldExclamationIcon className="w-12 h-12 mx-auto text-gray-600 mb-3" />
               <h3 className="text-base font-semibold text-gray-300">Nenhum alerta de raiva extrema no filtro selecionado</h3>
               <p className="text-xs text-gray-500 mt-1">
-                Quando a expressão de raiva ultrapassar o limiar configurado ({int(config.limiar_raiva * 100)}%), os registros aparecerão aqui instantaneamente.
+                Quando a expressão de raiva ultrapassar o limiar configurado ({Math.round(config.limiar_raiva * 100)}%), os registros aparecerão aqui instantaneamente.
               </p>
             </div>
           ) : (
@@ -488,7 +488,7 @@ export const AlertasManager = ({ onNotify = () => {}, onNewAlertCountChange = ()
             </div>
             <input
               type="range"
-              min="0.70"
+              min="0.40"
               max="0.98"
               step="0.01"
               value={config.limiar_raiva}

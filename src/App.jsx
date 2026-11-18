@@ -104,18 +104,19 @@ const App = () => {
         setAlertCount(novos.length);
 
         if (!isInitialLoad) {
-          const freshAlerts = data.filter((a) => a.status === 'novo' && !seenAlertIds.has(a.id));
+          const freshAlerts = data.filter((a) => a.status === 'novo' && !seenAlertIds.has(a._id || a.id));
           if (freshAlerts.length > 0) {
             const first = freshAlerts[0];
+            const pct = first.pontuacao_percentual ?? Math.round((first.score ?? first.score_raiva ?? 0) * 100);
             playAlertSound();
             showToast(
-              `🚨 Alerta de Raiva Extrema (${(first.score_raiva * 100).toFixed(0)}%) detectado na ${first.camera_nome || 'Câmera'}!`,
+              `🚨 Alerta de Raiva Extrema (${pct}%) detectado na ${first.camera_nome || 'Câmera'}!`,
               'error'
             );
           }
         }
 
-        seenAlertIds = new Set(data.map((a) => a.id));
+        seenAlertIds = new Set(data.map((a) => a._id || a.id));
         isInitialLoad = false;
       } catch {
         // Silencioso em caso de erro transitório de rede
